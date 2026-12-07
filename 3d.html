@@ -55,7 +55,7 @@ button:focus-visible{outline:3px solid #fff}
 @media (max-height:520px),(max-width:600px){#bar{font-size:14px;gap:4px;padding:2px 6px;min-height:0}#bar>span:not(:last-child){padding:1px 8px}#bar button{font-size:12px;padding:2px 8px}#game{width:min(960px,100vw,calc((100vh - 92px)*1.6))}#sky,#eggs{display:none!important}#shop{min-height:0;padding:2px 6px}#msg{display:none}#panel{width:calc(100% - 12px);top:4px;max-height:calc(100% - 8px)}#tale{font-size:15px;min-height:0;padding:8px 12px}#over h1{font-size:34px}}
 #drej{display:none}@media (orientation:portrait) and (max-width:600px){#drej{display:block;background:#ffd54a;color:#2a1850;font-weight:800;text-align:center;padding:4px;border-radius:8px;margin:4px}}
 </style></head><body><div id="game"><div id="drej">↻ Drej telefonen for en større bane</div>
-<div id="bar"><span id="night"></span><span id="sky"></span><span id="lives"></span><span id="gold"></span><span id="eggs" title="Påskeæg fundet"></span><span><button id="tak" title="Taktik (T)">📊 Taktik</button> <button id="speed">Fart x1</button> <button id="mute">🔊 Lyd til</button></span></div>
+<div id="bar"><span id="night"></span><span id="sky"></span><span id="lives"></span><span id="gold"></span><span id="eggs" title="Påskeæg: tryk for at se listen" style="cursor:pointer"></span><span><button id="tak" title="Taktik (T)">📊 Taktik</button> <button id="speed">Fart x1</button> <button id="mute">🔊 Lyd til</button></span></div>
 <div id="stage"><canvas id="c3d"></canvas><canvas id="c" width="960" height="600"></canvas><a id="home" href="index.html">⬅ Forside</a><span id="kam"><button id="kv" aria-label="Drej udsigten til venstre">⟲</button><button id="kh" aria-label="Drej udsigten til højre">⟳</button><button id="kq" aria-label="Effekter (gløde og omrids) til eller fra">✨</button></span></div>
 <div id="shop"><span id="msg"></span><button id="start" class="go">Start natten</button></div>
 <div id="panel" hidden><button id="pclose" aria-label="Luk">✕</button><div id="pbody"></div></div>
@@ -4335,6 +4335,34 @@ var EGGS=[
  {id:'prut',type:'sjov',t:'Prut-orkestret spiller!',fx:function(){return 'Bravo! Bravo!'}},
  {id:'besked',type:'sjov',t:'Hemmelig besked fundet:',fx:function(){return ['"Lav dine lektier"','"Dennis var her"','"Husk at børste tænder"','"Mor: hvor er mine briller?"','"Klovne er bare glade monstre"','"Laust er sejest"'][Math.floor(Math.random()*6)]}},
  {id:'and',type:'sjov',t:'KÆMPE-AND!',fx:function(){return 'Rap. RAP. RAAAP!'}}];
+// Ikon til hvert æg (til listen og samlingen). Kun emojis fra Emoji 12 eller ældre (Windows 10).
+var EGGIC={pung:'👛',plaster:'🩹',kaffe:'☕',kikkert:'🔭',guldregn:'🌧️',lyn:'⚡',gratis:'🎁',lego:'🧱',hul:'🕳️',wifi:'📵',fest:'🎉',kiste:'🧰',trold:'👹',hjul:'🎡',disko:'🕺',pandekager:'🥞',nys:'🤧',gris:'🐷',prut:'🎺',besked:'📜',and:'🦆'};
+EGGS.forEach(function(e){e.ic=EGGIC[e.id]||'🥚'});
+// === HEMMELIGHEDER: æg, man ikke klikker på, men udløser med en særlig kombination. Højst én gang pr. spil. ===
+// test(G,x): x kan have dyr (antal dyr på banen) og kode (det, man har tastet). hint vises i listen, før den er fundet.
+function antalAf(G){var n={};G.towers.forEach(function(t){if(t)n[t.k]=(n[t.k]||0)+1});return n}
+var COMBOS=[
+ {id:'regnbue',type:'plus',ic:'🌈',t:'REGNBUE-HOLDET!',hint:'Hvad mon der sker, hvis alle syv slags tårne står på banen på én gang?',
+  test:function(G){return Object.keys(antalAf(G)).length>=Object.keys(TOWERS).length},fx:function(G){G.gold+=100;return 'Alle syv tårne giver high five. +100 guld'}},
+ {id:'trillinger',type:'plus',ic:'👯',t:'TRILLINGER!',hint:'Tre ens er bedre end to ens ...',
+  test:function(G){var n=antalAf(G);for(var k in n)if(n[k]>=3)return true;return false},fx:function(G){G.gold+=40;return 'Tre ens tårne synger i kor. +40 guld'}},
+ {id:'kakao',type:'plus',ic:'🍫',t:'IS + ILD = LUNKEN KAKAO!',hint:'Kulde og varme lige ved siden af hinanden ...',
+  test:function(G){var is=[],ild=[];G.towers.forEach(function(t,i){if(t&&t.k=='is')is.push(SPOTS[i]);if(t&&t.k=='ild')ild.push(SPOTS[i])});
+   return is.some(function(a){return ild.some(function(b){return Math.hypot(a[0]-b[0],a[1]-b[1])<200})})},fx:function(G){G.lives+=1;return 'Laust drikker kakao og får kræfter. +1 liv'}},
+ {id:'perfekt',type:'plus',ic:'💯',t:'TRE PERFEKTE NÆTTER!',hint:'Klar tre nætter i træk uden at miste ét eneste liv.',
+  test:function(G){var h=G.hist;return h.length>=3&&h.slice(-3).every(function(x){return x.lost==0})},fx:function(G){G.gold+=80;return 'Huset giver dig en medalje og 80 guld'}},
+ {id:'renter',type:'held',ic:'🐖',t:'SPAREGRISEN ER PROPPET!',hint:'Hvad sker der, hvis man sparer rigtig, rigtig meget op?',
+  test:function(G){return G.phase=='day'&&G.gold>=500},fx:function(G){if(Math.random()<.75){var g=Math.min(80,Math.round(G.gold*.1));G.gold+=g;return 'Renter! +'+g+' guld'}G.gold-=30;return 'Sparegrisen sprang! Du fandt kun det meste. -30 guld'}},
+ {id:'dyreven',type:'plus',ic:'🐾',t:'DYRENES BEDSTE VEN!',hint:'Sig hej til alle dyrene på banen.',
+  test:function(G,x){return x.dyr>0&&(G.klap||[]).length>=x.dyr},fx:function(G){G.lives+=1;return 'Dyrene passer på huset. +1 liv'}},
+ {id:'dennis',type:'sjov',ic:'🐉',t:'DENNIS-KODEN!',hint:'Skriv navnet på en meget populær drage på tastaturet.',
+  test:function(G,x){return x.kode=='dennis'},fx:function(G){G.gold+=20;return 'Dennis vinker fra himlen og taber 20 guld'}},
+ {id:'rod',type:'minus',ic:'🧦',t:'MOR: RYD OP!',hint:'Pas på med at sælge for mange tårne ...',
+  test:function(G){return G.log.filter(function(l){return l.handling=='sælg'}).length>=3},fx:function(G){var g=Math.min(G.gold,25);G.gold-=g;return 'Du har solgt tre tårne og rodet overalt. -'+g+' guld'}}];
+function klapDyr(G,i){G.klap=G.klap||[];if(G.klap.indexOf(i)<0)G.klap.push(i)}
+function checkCombos(G,x){x=x||{};var ud=[];if(G.phase!='day'&&G.phase!='night')return ud;
+ COMBOS.forEach(function(e){if(G.found.some(function(f){return f.id==e.id})||!e.test(G,x))return;var res=e.fx(G);
+  G.found.push({id:e.id,nat:G.night+1,fase:G.phase,res:res,hemmelig:true});lg(G,'hemmelighed',{id:e.id,res:res});ud.push({id:e.id,t:e.t,res:res,type:e.type})});return ud}
 function pickEggs(){var sh=function(a){return a.slice().sort(function(){return Math.random()-.5})},by=function(t){return sh(EGGS.filter(function(e){return e.type==t}))};var o=by('sjov').slice(0,3).concat(by('plus').slice(0,2),by('minus').slice(0,1),by('held').slice(0,1));var rest=sh(EGGS.filter(function(e){return o.indexOf(e)<0}));return sh(o.concat(rest.slice(0,1))).map(function(e){return e.id})}
 function useEgg(G,id){var e=EGGS.filter(function(x){return x.id==id})[0];if(!e)return null;var res=e.fx(G);G.found.push({id:id,nat:G.night+1,fase:G.phase,res:res});lg(G,'påskeæg',{id:id,res:res});return {t:e.t,res:res,type:e.type}}
 
@@ -4762,9 +4790,16 @@ function setupEggs(){var vis=[[[820,150,70],[700,505,50],[150,545,30],[230,545,3
  var hid=[];for(var tries=0;tries<400&&hid.length<6;tries++){var x=40+Math.random()*880,y=40+Math.random()*520;if(segd(x,y)<45)continue;if(SPOTS.some(function(s){return Math.hypot(s[0]-x,s[1]-y)<55}))continue;if(vis.concat(hid).some(function(v){return Math.hypot(v[0]-x,v[1]-y)<60}))continue;hid.push([x,y,26,1])}
  var places=vis.concat(hid).sort(function(){return Math.random()-.5});
  eggSpots=G.eggs.map(function(id,i){var p=places[i%places.length];return {id:id,x:p[0],y:p[1],r:p[2],hidden:!!p[3],used:false,ph:Math.random()*6}})}
+// Samlingen: alle æg og hemmeligheder, man nogensinde har fundet (huskes i browseren, på tværs af spil)
+var SAMLING=[];try{SAMLING=JSON.parse(localStorage.getItem('munkemaen-aeg')||'[]')||[]}catch(e){}
+function husk(id){if(SAMLING.indexOf(id)>=0)return;SAMLING.push(id);try{localStorage.setItem('munkemaen-aeg',JSON.stringify(SAMLING))}catch(e){}}
+// Vis et fund (æg eller hemmelighed): råb, taleboble, konfetti og lyd
+function visFund(r,x,y,ny){shout((ny?'🔑 ':'')+r.t,{plus:'#8affa0',minus:'#ff6b5c',held:'#ffd54a',sjov:'#7affd4'}[r.type]);say({x:x,y:y-10},r.res);
+ for(var n=0;n<(ny?24:12);n++)party.push({e:(ny?['🔑','✨','⭐']:['🥚','✨','⭐'])[n%3],x:x+(Math.random()-.5)*(ny?300:80),y:y-Math.random()*60,s:18+Math.random()*14,v:-60-Math.random()*80});
+ sfx(r.type=='minus'?'hurt':r.type=='plus'?'morph':r.type=='held'?'ding':'day');husk(r.id)}
+function hemmeligheder(x){checkCombos(G,x||{dyr:[CRIT,CRIT2,CRIT3][MAP.id].length}).forEach(function(r){visFund(r,480,250,true)})}
 function tryEgg(p){var e=eggSpots.filter(function(e){return !e.used&&Math.hypot(e.x-p[0],e.y-p[1])<e.r})[0];if(!e)return false;e.used=true;var r=useEgg(G,e.id);if(!r)return false;
- shout(r.t,{plus:'#8affa0',minus:'#ff6b5c',held:'#ffd54a',sjov:'#7affd4'}[r.type]);say({x:e.x,y:e.y-10},r.res);for(var n=0;n<12;n++)party.push({e:['🥚','✨','⭐'][n%3],x:e.x+(Math.random()-.5)*80,y:e.y-Math.random()*60,s:18+Math.random()*14,v:-60-Math.random()*80});
- sfx(r.type=='minus'?'hurt':r.type=='plus'?'morph':r.type=='held'?'ding':'day');
+ r.id=e.id;visFund(r,e.x,e.y);
  if(e.id=='disko'||e.id=='pandekager'||e.id=='gris'||e.id=='and')eggFx.push({k:e.id,t:e.id=='disko'?8:6});if(e.id=='nys')shake=1.2;if(e.id=='prut')for(var q=0;q<5;q++)setTimeout(function(){sfx('prut');lastS.prut=null},q*350);
  return true}
 var CRIT2=[['🦦',760,520,38,1,['Jeg svømmer i notifikationer. Det kilder.','Har du set min telefon? Den er vandtæt. Næsten.']],['🐸',880,560,30,1.6,['Kvæk = ulæst. Kvæk kvæk = læst.','Jeg er ikke en emoji. Jo, det er jeg.']],['🐙',60,560,36,.8,['Jeg kan skrive 8 beskeder på én gang!','Blæk? Nej, det er dark mode.']]].map(function(a){return {e:a[0],x:a[1],y:a[2],s:a[3],b:a[4],w:a[5],j:0}});
@@ -5159,7 +5194,7 @@ function delta(t,key){var a=stat(t),b=stat({k:t.k,path:(t.path||[]).concat(key)}
 function set(id,k,v){if($(id)[k]!==v)$(id)[k]=v}
 function ui(){
  var day=G.phase=='day';
- set('night','textContent',(day?'☀️ Dag ':'🌙 Nat ')+Math.min(G.night+1,NIGHTS.length)+' af '+NIGHTS.length+(G.level?' · 🧪 Niveau '+G.level:''));set('eggs','textContent','🥚 '+(G.found||[]).length+'/'+(G.eggs||[]).length);
+ set('night','textContent',(day?'☀️ Dag ':'🌙 Nat ')+Math.min(G.night+1,NIGHTS.length)+' af '+NIGHTS.length+(G.level?' · 🧪 Niveau '+G.level:''));var hem=(G.found||[]).filter(function(f){return f.hemmelig}).length;set('eggs','textContent','🥚 '+((G.found||[]).length-hem)+'/'+(G.eggs||[]).length+(hem?' 🔑'+hem:''));
  set('lives','textContent','❤️ '+G.lives);set('gold','textContent','💰 '+G.gold);
  set('start','disabled',!day||!!story);if(story)day=false;set('start','textContent',day&&G.night==NIGHTS.length-1?MAP.lastLabel:'Start natten');
  var W=weather(G);set('sky','textContent',(day?'I nat: ':'')+W.icon+' '+W.name);
@@ -5207,8 +5242,21 @@ function speedTxt(v){return v>=80?'meget hurtig':v>=60?'hurtig':v>=45?'normal':v
 function resChips(M){var o='';if(M.res)for(var k in M.res){var v=M.res[k];o+='<span class="chip '+(v>1?'ch-s':'ch-t')+'">'+TOWERS[k].icon+' '+(v==0?'immun':v>1?'svag (+'+Math.round((v-1)*100)+' %)':'tåler ('+Math.round((1-v)*100)+' %)')+'</span>'}
  if(M.shield)o+='<span class="chip ch-i">🛡️ '+M.shield+' skjold</span>';if(M.boss)o+='<span class="chip ch-i">👑 boss</span>';return o}
 function monRow(k,n){var M=MONSTERS[k],x=spawn(k,G),sp=Math.round(M.speed*weather(G).speed);return '<tr><td class="ic">'+M.icon+'</td><td><b>'+M.name+'</b>'+(n?' × '+n:'')+'<br><span class="tag">'+(M.note||'Helt almindelig og sur')+'</span><br>'+resChips(M)+'</td><td>'+Math.round(x.max)+'</td><td>'+sp+' <span class="tag">('+speedTxt(sp)+')</span></td><td>'+(M.harm>=99?'Taber alt':'-'+M.harm+' ❤️')+'</td><td>+'+Math.round(M.gold*GOLDX)+'</td></tr>'}
+// Fanen 🥚 Påskeæg: hvad man har fundet i dette spil, hvilke hemmeligheder der findes, og samlingen på tværs af spil
+function aegListe(){var F=G.found||[],ae=F.filter(function(f){return !f.hemmelig}),he=F.filter(function(f){return f.hemmelig}),find=function(id){return EGGS.concat(COMBOS).filter(function(e){return e.id==id})[0]};
+ var TY={plus:'🟢 skat',minus:'🔴 unode',held:'🎲 held',sjov:'😂 sjov'},h='<h3>Dette spil: 🥚 '+ae.length+' af '+(G.eggs||[]).length+' æg · 🔑 '+he.length+' af '+COMBOS.length+' hemmeligheder</h3>';
+ if(F.length){h+='<table><tr><th></th><th>Fund</th><th>Hvad skete der</th><th>Type</th><th>Nat</th></tr>';F.forEach(function(f){var e=find(f.id);h+='<tr><td class="ic">'+e.ic+'</td><td><b>'+e.t+'</b>'+(f.hemmelig?' <span class="tag">🔑 hemmelighed</span>':'')+'</td><td>'+f.res+'</td><td>'+TY[e.type]+'</td><td>'+f.nat+'</td></tr>'});h+='</table>'}
+ else h+='<p>Du har ikke fundet noget endnu. Klik på ting på banen, og kig efter ✨ i græsset!</p>';
+ var tilbage=eggSpots.filter(function(e){return !e.used}),skjult=tilbage.filter(function(e){return e.hidden}).length;
+ if(tilbage.length)h+='<p>🥚 '+tilbage.length+' æg gemmer sig stadig: '+(tilbage.length-skjult)+' på ting, du kan klikke på, og '+skjult+' i græsset (kig efter ✨).</p>';
+ h+='<h3>🔑 Hemmeligheder</h3><p class="tag">De findes ikke ved at klikke, men ved at gøre noget særligt. Hver kan findes én gang pr. spil.</p><table>';
+ COMBOS.forEach(function(c){var f=he.filter(function(x){return x.id==c.id})[0];h+='<tr><td class="ic">'+(f?c.ic:'🔒')+'</td><td>'+(f?'<b>'+c.t+'</b><br>'+f.res:'<b>???</b><br><span class="tag">'+c.hint+'</span>')+'</td></tr>'});h+='</table>';
+ var alle=EGGS.concat(COMBOS),har=alle.filter(function(e){return SAMLING.indexOf(e.id)>=0}).length;
+ h+='<h3>📚 Min samling: '+har+' af '+alle.length+'</h3><p class="tag">Alt, du nogensinde har fundet i alle spil. Hvert spil gemmer 8 tilfældige æg.</p><p style="font-size:26px;line-height:1.5">';
+ alle.forEach(function(e){var ok=SAMLING.indexOf(e.id)>=0;h+='<span title="'+(ok?e.t:'Ikke fundet endnu')+'" style="display:inline-block;width:40px;text-align:center'+(ok?'':';opacity:.35')+'">'+(ok?e.ic:'❓')+'</span>'});
+ return h+'</p>'}
 function renderStats(){
- var tabs=[['nat','Næste nat'],['mine','Mine tårne'],['bog','Tårnbog']];$('stabs').innerHTML='';tabs.forEach(function(q){var b=document.createElement('button');b.textContent=q[1];b.className=stab==q[0]?'on':'';b.onclick=function(){stab=q[0];renderStats()};$('stabs').appendChild(b)});
+ var tabs=[['nat','Næste nat'],['mine','Mine tårne'],['bog','Tårnbog'],['aeg','🥚 Påskeæg']];$('stabs').innerHTML='';tabs.forEach(function(q){var b=document.createElement('button');b.textContent=q[1];b.className=stab==q[0]?'on':'';b.onclick=function(){stab=q[0];renderStats()};$('stabs').appendChild(b)});
  var h='';
  if(stab=='nat'){var n=Math.min(G.night,NIGHTS.length-1),w=waveOf(G),W=weather(G),tot=0;for(var k in w)tot+=w[k];
   h+='<h3>'+(G.phase=='night'?'Denne nat':'Næste nat')+': nat '+(n+1)+' af '+NIGHTS.length+' på '+MAP.name+'</h3><p>'+tot+' monstre · Vejr: '+W.icon+' '+W.name+(W.speed<1?' (monstre går langsommere)':'')+(W.range<1?' (tårne skyder kortere)':'')+'</p>'+(newRoute(n)?'<p>⚠️ <b>'+newRoute(n).news+'</b> '+newRoute(n).why+'</p>':'')+(routesAt(n).length>1?'<p>Monstrene deler sig på '+routesAt(n).length+' veje. Bosser tager altid hovedvejen.</p>':'');
@@ -5224,6 +5272,7 @@ function renderStats(){
  if(stab=='bog'){h+='<p>Hvert tårn vælger en retning (🔸/🔹), så et udstyr og til sidst en forvandling.</p><div class="cards">';Object.keys(TOWERS).forEach(function(k){var T=TOWERS[k],S=stat({k:k}),P=PATHS[k];
   h+='<div class="card" style="--c:'+T.color+'"><b>'+T.icon+' '+T.name+'</b> · '+T.cost+' guld<br><span class="tag">'+T.role+'</span><br>⚔️ '+Math.round(dps(S))+' skade/sek · 🎯 '+S.range+(powers(S).length?'<br>'+powers(S).join(' · '):'');
   ['a','b'].forEach(function(d){var A=P[d];h+='<br><br>'+(d=='a'?'🔸':'🔹')+' <b>'+A.name+'</b>: '+A.x.name+' ('+A.x.info+') eller '+A.y.name+' ('+A.y.info+')<br>→ '+A.fx.icon+' '+A.fx.name+' ('+A.fx.info+') eller '+A.fy.icon+' '+A.fy.name+' ('+A.fy.info+')'});h+='</div>'});h+='</div>'}
+ if(stab=='aeg')h+=aegListe();
  $('sbody').innerHTML=h}
 function openStats(v){statsOpen=v==null?!statsOpen:v;if(statsOpen)closePanel();$('stats').hidden=!statsOpen;if(statsOpen){drag=null;renderStats()}$('tak').className=statsOpen?'on':''}
 function startGame(m,map,level){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)()}catch(e){}G=newGame(m,map,level);setupEggs();bub=[];pops=[];kills=[];ann=null;beat=0;sel=hover=-1;drag=null;party=[];eggFx=[];playing=true;$('over').hidden=true;if(level)shout('🧪 TESTNIVEAU '+level+'!','#7affd4');else tell(TALES[G.map].intro)}
@@ -5262,11 +5311,12 @@ $('speed').onclick=function(){speed=speed%3+1;this.textContent='Fart x'+speed};
 function sndLabel(){$('mute').textContent=['🔊 Lyd til','🎵 Kun effekter','🔇 Lyd fra'][sndMode]}sndLabel();
 $('mute').onclick=function(){sndMode=(sndMode+1)%3;try{localStorage.setItem('munkelyd',sndMode)}catch(e){}sndLabel();if(ac&&ac.resume)ac.resume()};
 $('tale').onclick=advance;
-$('tak').onclick=function(){openStats()};$('sclose').onclick=function(){openStats(false)};
+$('tak').onclick=function(){openStats()};$('eggs').onclick=function(){stab='aeg';openStats(true)};$('sclose').onclick=function(){openStats(false)};
 
 </script>
 <script>
 /* faelles/styring.js */
+var kode=''; // de sidste bogstaver, man har tastet (til hemmelige koder)
 // === FÆLLES: STYRING (mus, touch og tastatur) ===
 // Hver version (2D/3D) har sin egen toGame(e), der oversætter et tryk på skærmen til et punkt på banen (0-960, 0-600).
 // Alt andet her er fælles: tryk på taster, træk af tårne, påskeæg, dyr og tastaturgenveje.
@@ -5275,7 +5325,7 @@ var touch=false;
 function spotAt(p){return SPOTS.findIndex(function(s){return Math.hypot(s[0]-p[0],s[1]-p[1])<(touch?46:38)})}
 cv.onpointerdown=function(e){touch=e.pointerType=='touch'||e.pointerType=='pen';if(touch)hover=spotAt(pos(e));
  if(!playing||story||e.button)return;var p=pos(e),i=spotAt(p);
- if(i<0){sel=-1;closePanel();tryEgg(p);var CR=[CRIT,CRIT2,CRIT3][MAP.id];if(MAP.id==1&&Math.hypot(160-p[0],30-p[1])<40)say({x:160,y:20},any(['Genstarter routeren ...','Har du prøvet at slukke og tænde?','1 streg. Det er næsten 2.']));if(MAP.id==1&&Math.hypot(60-p[0],230-p[1])<45)say({x:60,y:210},any(['+1 like!','Du har fået et like af et træ.']));if(MAP.id==2&&Math.hypot(910-p[0],90-p[1])<50)say({x:910,y:70},any(['Mere strøm, tak!','Jeg er træt. Batteri-træt.']));if(MAP.id==0){if(Math.hypot(820-p[0],150-p[1])<75)vulkT=0;if(Math.hypot(700-p[0],505-p[1])<42){say({x:700,y:480},any(['HAHAHA! Jeg dør af grin!','Stop, jeg tisser i søen!','Jeg er den mest brugte! HAHA!']));tone(700,.3,'triangle',1100)}[[150,['Dengang havde vi kun tastatur!','Vi lå ned, når vi smilede.']],[230,['Jeg har rakt tunge siden 1982.','Bøh!']],[310,['Jeg er et hjerte. Eller en is på siden.','Vend hovedet!']]].forEach(function(m){if(Math.hypot(m[0]-p[0],550-p[1])<34)say({x:m[0],y:535},any(m[1]))})}var cr=CR.filter(function(k){return Math.hypot(k.x-p[0],k.y-p[1])<30})[0];if(cr){cr.j=1;bub=bub.filter(function(b){return b.o!=cr});say(cr,any(cr.w));tone(500+Math.random()*500,.2,'triangle',250)}return}
+ if(i<0){sel=-1;closePanel();tryEgg(p);var CR=[CRIT,CRIT2,CRIT3][MAP.id];if(MAP.id==1&&Math.hypot(160-p[0],30-p[1])<40)say({x:160,y:20},any(['Genstarter routeren ...','Har du prøvet at slukke og tænde?','1 streg. Det er næsten 2.']));if(MAP.id==1&&Math.hypot(60-p[0],230-p[1])<45)say({x:60,y:210},any(['+1 like!','Du har fået et like af et træ.']));if(MAP.id==2&&Math.hypot(910-p[0],90-p[1])<50)say({x:910,y:70},any(['Mere strøm, tak!','Jeg er træt. Batteri-træt.']));if(MAP.id==0){if(Math.hypot(820-p[0],150-p[1])<75)vulkT=0;if(Math.hypot(700-p[0],505-p[1])<42){say({x:700,y:480},any(['HAHAHA! Jeg dør af grin!','Stop, jeg tisser i søen!','Jeg er den mest brugte! HAHA!']));tone(700,.3,'triangle',1100)}[[150,['Dengang havde vi kun tastatur!','Vi lå ned, når vi smilede.']],[230,['Jeg har rakt tunge siden 1982.','Bøh!']],[310,['Jeg er et hjerte. Eller en is på siden.','Vend hovedet!']]].forEach(function(m){if(Math.hypot(m[0]-p[0],550-p[1])<34)say({x:m[0],y:535},any(m[1]))})}var cr=CR.filter(function(k){return Math.hypot(k.x-p[0],k.y-p[1])<30})[0];if(cr){cr.j=1;klapDyr(G,CR.indexOf(cr));bub=bub.filter(function(b){return b.o!=cr});say(cr,any(cr.w));tone(500+Math.random()*500,.2,'triangle',250)}return}
  if(G.towers[i]){sel=i;drag={i:i,x0:p[0],y0:p[1],x:p[0],y:p[1],moved:false};try{cv.setPointerCapture(e.pointerId)}catch(x){}}
  else if(G.phase=='day')openBuild(i)};
 cv.onpointermove=function(e){var p=pos(e);if(!(panel&&panel.kind=='build'))hover=spotAt(p);
@@ -5288,6 +5338,7 @@ cv.onpointercancel=function(){drag=null};cv.onpointerleave=function(){if(!drag&&
 function aabnPlads(i){if(i<0||i>=SPOTS.length||!playing||story)return;hover=i;if(G.towers[i])openTower(i);else if(G.phase=='day')openBuild(i);else{sel=-1;closePanel()}}
 addEventListener('keydown',function(e){var tag=e.target.tagName;if(tag=='TEXTAREA'||tag=='INPUT')return;var k=e.key;
  if(story){if((k==' '||k=='Enter')&&tag!='BUTTON'){e.preventDefault();advance()}return}
+ if(k.length==1){kode=(kode+k.toLowerCase()).slice(-12);if(/dennis$/.test(kode))hemmeligheder({kode:'dennis',dyr:0})}
  if(k=='t'||k=='T'){if($('over').hidden)openStats()}
  if(k=='Escape'){openStats(false);closePanel();sel=-1}
  if(!$('over').hidden||statsOpen)return;
@@ -5312,6 +5363,7 @@ function frame(now){
  if(playing&&!story&&!statsOpen&&!panel)for(var i=0;i<speed;i++)step(G,dt);
  dark+=((G.phase=='day'||G.phase=='won'?0:1)-dark)*Math.min(1,dt*3);
  party.forEach(function(p){p.y+=p.v*dt});party=party.filter(function(p){return p.y<660});
+ if(playing&&!story)hemmeligheder();
  var ev=G.events;G.events=[];
  ev.forEach(function(e){sfx(e,lydX(e));onFun(e);if(e=='hurt')shake=.35;if(e=='boss')shake=.8;
   if(e=='won'||e=='lost')beat=0;if(e=='won')for(var n=0;n<50;n++)party.push({e:['🎉','😎','🤯','🥶','⭐'][n%5],x:Math.random()*960,y:-Math.random()*500,s:20+Math.random()*24,v:110+Math.random()*140})});
