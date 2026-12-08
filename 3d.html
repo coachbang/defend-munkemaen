@@ -4187,6 +4187,27 @@ var NIGHT_BONUS=40, SPAWN=.72, GROW=.06, GROW2=.08, BASE=1.4;
 var CHOICES={lille:{god:{gold:-10,kind:1,less:{g:3}},ond:{gold:10,kind:0}},klaus:{god:{gold:-10,kind:1,less:{c:1}},ond:{gold:15,kind:0}},brev:{god:{gold:-20,kind:1,hp:{d:.9}},ond:{gold:25,kind:0}},
  svar:{god:{gold:-15,kind:1,less:{sp:5}},ond:{gold:20,kind:0}},ring:{god:{gold:-15,kind:1,hp:{dm:.85}},ond:{gold:20,kind:0}}};
 
+// === VARIATION: tilfældige ting pr. spil, så det ikke er ens hver gang. Tests sætter VARIATION=false (så er alt som før). ===
+var VARIATION=true;
+// Variationens egen terning: rører ikke Math.random, så påskeæg, monstre m.m. bliver præcis som uden variation.
+var tern0=(Date.now()%2147483646)+1;function terning(){tern0=tern0*16807%2147483647;return (tern0-1)/2147483646}
+// Bossernes humør: hver boss får ét tilfældigt humør pr. spil. hp og speed ganges på, sh = ekstra skjold (skud der preller af).
+var HUMOER={
+ soda:{navn:'SODAVAND',ic:'🥤',txt:'har drukket tre sodavand: hurtigere, men mindre liv',speed:1.15,hp:.85},
+ koele:{navn:'TØMT KØLESKAB',ic:'🍗',txt:'har tømt køleskabet: langsommere, men mere liv',speed:.85,hp:1.15},
+ hjelm:{navn:'CYKELHJELM',ic:'⛑️',txt:'har cykelhjelm på: de første 6 skud preller af',sh:6}};
+// Lausts venner kommer på besøg nogle morgener (2-3 pr. spil) og har en lille gave med.
+var VENNER={
+ kirsten:{navn:'Kirsten',ic:'🤸‍♀️',ting:['🍬','🍭','🍫'],
+  txt:['Hej Laust! Jeg har fredagsslik med. Tårnene må få lidt hver. Hop hop!','Jeg har hoppet på trampolin hele morgenen. Nu er jeg SÅ klar! Her, tårnene får fredagsslik.','Fredagsslik virker også om tirsdagen. Tårnene får en pose hver!'],
+  gave:function(G){G.mods.rate=(G.mods.rate||1)*.9;return 'Sukkerkick: tårnene skyder 10 % hurtigere i nat'}},
+ oliver:{navn:'Oliver',ic:'🎮',ting:['🚗','⚽','🏆'],
+  txt:['Laust! Jeg har lært tårnene et Rocket League-trick. Nu kan de skyde meget længere!','Jeg har lige scoret fra midten i Rocket League. Tårnene vil gerne lære det!','Rocket League i aften? Først skal vi lige vinde over monstrene. Jeg har tunet tårnene!'],
+  gave:function(G){G.mods.range=(G.mods.range||1)*1.1;return 'Turbo-sigte: tårnene skyder 10 % længere i nat'}},
+ elias:{navn:'Elias',ic:'🤾',ting:['🥅','🎮','🏐'],
+  txt:['Jeg står på mål i nat! Ingen kommer forbi mig. Højst én. Måske to.','Efter håndbold er jeg varmet op. Jeg passer på huset i nat!','Jeg har spillet Rocket League med Oliver hele natten. Men jeg kan stadig redde et skud!'],
+  gave:function(G){G.lives+=1;return 'Elias står på mål: +1 liv'}}};
+
 </script>
 <script>
 /* logik/regler.js */
@@ -4213,7 +4234,7 @@ function hpMod(G,k){var x=1;for(var id in G.story){var C=CHOICES[id][G.story[id]
 function choose(G,id,o){var C=CHOICES[id][o];if(G.phase!='day'||G.story[id]||G.gold+C.gold<0)return false;G.gold+=C.gold;G.kind+=C.kind;G.story[id]=o;return true}
 // Gode valg hjælper lidt: færre Sure, færre klovne, svagere drage
 function newcomers(G){var o=[],seen={};for(var i=0;i<G.night;i++)for(var k in NIGHTS[i])seen[k]=1;for(k in NIGHTS[G.night])if(!seen[k]&&MONSTERS[k].note)o.push(k);return o}
-function spawn(k,G){var M=MONSTERS[k],e=G.night+MAP.off,h=M.hp*MODES[G.mode].hp*hpMod(G,k)*(1+.1*(G.level||0))*(G.mods&&G.mods.weak?.85:1)*(M.boss?MAP.bossx:BASE+e*GROW+e*e*GROW2),Rs=[];routesAt(G.night).forEach(function(R){for(var w=0;w<R.w;w++)Rs.push(R)});var P=M.boss?MAP.path:Rs[(G.rr=(G.rr||0)+1)%Rs.length].pts;return {k:k,hp:h,max:h,P:P,x:P[0][0],y:P[0][1],seg:0,on:0,dist:0,slow:0,sh:M.shield||0,ab:M.every||0}}
+function spawn(k,G){var M=MONSTERS[k],Hu=humoer(G,k),e=G.night+MAP.off,h=(Hu&&Hu.hp||1)*M.hp*MODES[G.mode].hp*hpMod(G,k)*(1+.1*(G.level||0))*(G.mods&&G.mods.weak?.85:1)*(M.boss?MAP.bossx:BASE+e*GROW+e*e*GROW2),Rs=[];routesAt(G.night).forEach(function(R){for(var w=0;w<R.w;w++)Rs.push(R)});var P=M.boss?MAP.path:Rs[(G.rr=(G.rr||0)+1)%Rs.length].pts;return {k:k,hp:h,max:h,P:P,x:P[0][0],y:P[0][1],seg:0,on:0,dist:0,slow:0,sh:(M.shield||0)+(Hu&&Hu.sh||0),ab:M.every||0}}
 // Skade efter skjold og modstand. Returnerer hvor meget der slår igennem (0-1+)
 function resist(m,S){var R=MONSTERS[m.k].res,v=R&&R[S.k]!=null?R[S.k]:1;return S.pierce?Math.max(1,v):v}
 function strike(m,S,G){
@@ -4241,7 +4262,14 @@ function ability(m,G){
  if(m.k=='dm'){G.events.push('mor');G.fx.push({x:m.x,y:m.y,t:.25,r:140,e:'👀'});G.towers.forEach(function(t,i){if(t&&Math.hypot(SPOTS[i][0]-m.x,SPOTS[i][1]-m.y)<190)t.stun=1.3})}
  if(m.k=='dq'){G.events.push('graad');G.fx.push({x:m.x,y:m.y,t:.25,r:120,e:'💧'});near(G,m,140,function(q){q.hp=Math.min(q.max,q.hp+q.max*.2);q.healed=.6})}}
 function waveOf(G){var w={},n=NIGHTS[G.night],L=G.level||0;for(var k in n)w[k]=MONSTERS[k].boss?n[k]:Math.round(n[k]*(1+.3*L));var X=G.mods&&G.mods.extra;if(X)for(k in X)w[k]=(w[k]||0)+X[k];for(var id in G.story){var L=CHOICES[id][G.story[id]].less;if(L)for(k in L)if(w[k])w[k]=Math.max(0,w[k]-L[k])}return w}
-function newGame(mode,map,level){useMap(map||0);return {level:level||0,mods:{},log:[],eggs:pickEggs(),found:[],nt:0,t0:Date.now(),nd:{},map:MAP.id,hist:[],nk:{},nl:[],l0:0,story:{},kind:0,mode:mode,gold:MODES[mode].gold+MAP.gold,lives:MODES[mode].lives,night:0,phase:'day',towers:SPOTS.map(function(){return null}),mons:[],shots:[],queue:[],wait:0,fx:[],events:[]}}
+// Tilfældigt pr. spil: bossernes humør (G.bv) og hvilke morgener vennerne kommer (G.venner: nat -> ven)
+function tilfaeldigt(G){G.bv={};G.venner={};if(!VARIATION)return G;var H=Object.keys(HUMOER),V=Object.keys(VENNER).sort(function(){return terning()-.5}),n=2+Math.floor(terning()*2),d=[];
+ for(var k in MONSTERS)if(MONSTERS[k].boss)G.bv[k]=H[Math.floor(terning()*H.length)];
+ for(var i=1;i<NIGHTS.length;i++)d.push(i);d.sort(function(){return terning()-.5});for(i=0;i<n&&i<d.length;i++)G.venner[d[i]]=V[i];return G}
+function humoer(G,k){return MONSTERS[k].boss&&G.bv&&HUMOER[G.bv[k]]||null}
+// Ven på besøg i dag? Giver gaven og returnerer {k, tekst, gave}
+function venBesoeg(G){var k=G.venner&&G.venner[G.night];if(!k||G.phase!='day')return null;var V=VENNER[k],g=V.gave(G);lg(G,'ven',{ven:V.navn,gave:g});return {k:k,gave:g}}
+function newGame(mode,map,level){useMap(map||0);return tilfaeldigt({level:level||0,mods:{},log:[],eggs:pickEggs(),found:[],nt:0,t0:Date.now(),nd:{},map:MAP.id,hist:[],nk:{},nl:[],l0:0,story:{},kind:0,mode:mode,gold:MODES[mode].gold+MAP.gold,lives:MODES[mode].lives,night:0,phase:'day',towers:SPOTS.map(function(){return null}),mons:[],shots:[],queue:[],wait:0,fx:[],events:[]})}
 // === OPLÅSNING: tårne åbner én ad gangen (MAP.unlock). Trin lv åbner, når tårnet har været åbent i lv nætter. Uden MAP.unlock er alt åbent. ===
 function aabnesNat(k){return MAP.unlock?MAP.unlock[k]:-9}
 function taarnAaben(G,k){return G.night>=aabnesNat(k)}
@@ -4278,7 +4306,7 @@ function step(G,dt){
  if(G.queue.length&&G.wait<=0){var k=G.queue.shift();G.mons.push(spawn(k,G));G.wait=SPAWN;if(MONSTERS[k].boss)G.events.push('boss')}
  G.born=[];
  G.mons.forEach(function(m){
-  var M=MONSTERS[m.k],v=M.speed*weather(G).speed;if(m.fast>0){m.fast-=dt;v*=1.6}if(m.k=='d'&&m.hp<m.max*.35)v*=1.35;m.shown=(m.shown||0)-dt;m.healed=(m.healed||0)-dt;if(M.every&&m.x>20){m.ab-=dt;if(m.ab<=0){m.ab=M.every;ability(m,G)}}if(m.poiT>0){m.poiT-=dt;var pd=Math.min(Math.max(0,m.hp),m.poi*dt);m.hp-=m.poi*dt;credit(G,m.poiBy,m.poiK||'gift',pd);if(m.hp<=0&&m.hp+m.poi*dt>0){m.byI=m.poiBy;m.by=m.poiK||m.by}}m.hit=(m.hit||0)-dt;if(m.slow>0){m.slow-=dt;v*=MONSTERS[m.k].boss?.6:.5}
+  var M=MONSTERS[m.k],Hm=humoer(G,m.k),v=M.speed*weather(G).speed*(Hm&&Hm.speed||1);if(m.fast>0){m.fast-=dt;v*=1.6}if(m.k=='d'&&m.hp<m.max*.35)v*=1.35;m.shown=(m.shown||0)-dt;m.healed=(m.healed||0)-dt;if(M.every&&m.x>20){m.ab-=dt;if(m.ab<=0){m.ab=M.every;ability(m,G)}}if(m.poiT>0){m.poiT-=dt;var pd=Math.min(Math.max(0,m.hp),m.poi*dt);m.hp-=m.poi*dt;credit(G,m.poiBy,m.poiK||'gift',pd);if(m.hp<=0&&m.hp+m.poi*dt>0){m.byI=m.poiBy;m.by=m.poiK||m.by}}m.hit=(m.hit||0)-dt;if(m.slow>0){m.slow-=dt;v*=MONSTERS[m.k].boss?.6:.5}
   m.cc=(m.cc||0)-dt;if(m.conf>0){m.conf-=dt;back(m,v*.5*dt)}else move(m,v*dt);
   if(m.done){G.lives-=MONSTERS[m.k].harm;m.hp=0;G.nl.push(m.k);G.nlr=G.nlr||{};var rn=m.P===MAP.path?'hovedvej':((MAP.extra||[]).filter(function(R){return R.pts===m.P})[0]||{name:'?'}).name;G.nlr[rn]=(G.nlr[rn]||0)+1;G.events.push('hurt')}});
  G.mons=G.mons.filter(function(m){return !m.done});
@@ -4619,6 +4647,11 @@ function confetti(){for(var i=0;i<70;i++){c.save();c.translate((i*139+Math.sin(c
 function cake(x,y,s){at(x,y,s,function(){box(-80,-10,160,60,10,'#ff86b8');box(-60,-56,120,50,10,'#fff3e0');[-36,0,36].forEach(function(X){line([[X,-58],[X,-84]],7,'#3d6fd9');ell(X,-94+Math.sin(clock*9+X)*2,6,10,'#ff9d3c',2)});for(var i=0;i<8;i++)ell(-70+i*20,4,9,9,'#fff',2)})}
 // --- scener (a = sekunder siden scenen startede)
 var ART={
+ // Vennebesøg: Laust og vennen med deres ting (p[4].ven)
+ ven:function(a){var V=VENNER[(story&&story.l[story.i][4]||{}).ven]||VENNER.elias;rays(480,290,'#d9ffe0','#b9f5c8');dots('rgba(42,24,80,.1)');munk(260,310,1.25,'glad',{arm:true});
+  if(V===VENNER.kirsten){ell(660,430,120,26,'#3b3b58',5);ell(660,424,100,18,'#6b6bd9',3)}
+  em(V.ic,660,300-Math.abs(Math.sin(a*(V===VENNER.kirsten?4:2)))*(V===VENNER.kirsten?90:20),150);
+  V.ting.forEach(function(e,i){em(e,560+i*100+Math.sin(a*2+i)*10,140+Math.sin(a*3+i)*14,60,Math.sin(a+i)*.3)});txt(V.navn.toUpperCase()+' KOMMER FORBI!',480,62,48,'#2a1850','900')},
  // Morgenbesked 'Nyt i dag': store ikoner (nye tårne eller monstre) fra sidens p[4]
  nyt:function(a){var V=(story&&story.l[story.i][4])||{ic:[]},n=V.ic.length||1,big=Math.min(170,760/n);rays(480,280,V.glimt?'#fff4c2':'#ffd9d2',V.glimt?'#ffe69a':'#ffb9ad');dots('rgba(42,24,80,.12)');
   txt(V.titel||'',480,80,58,V.glimt?'#c2182b':'#2a1850','900');
@@ -4706,48 +4739,48 @@ function isblok(x,y,e){em(e,x,y,26);box(x-20,y-20,40,40,6,'rgba(170,220,255,.5)'
 // === FÆLLES: HISTORIE OG AVIS ===
 // --- historien: [scene, hvem taler, tekst]
 var INTRO1=[['land','','Inde i en gammel telefon ligger Tastaturland. Her bor alle emojis, og de fleste er ret glade. Undtagen om mandagen.'],
- ['munk','Laust','Hej! Jeg hedder Laust. Jeg bor i huset Munkemaen, og jeg er den eneste her med arme, ben OG kasket.'],
+ ['munk','Laust',['Hej! Jeg hedder Laust. Jeg bor i huset Munkemaen, og jeg er den eneste her med arme, ben OG kasket.','Hej! Jeg hedder Laust. Jeg skulle egentlig spille Rocket League med Oliver og Elias i dag. Men SÅ skete det her ...','Hej! Jeg hedder Laust. Kirsten og jeg har lige hoppet på trampolin, så jeg er stadig lidt svimmel. Og SÅ skete det her ...']],
  ['krak','','Men en mandag morgen faldt telefonen på gulvet. Og ud af revnen i skærmen kravlede ... de sure.'],
  ['smil','Laust','De vil have Smilet! Den gyldne tast, der får alle til at smile. Den ligger i køleskabet, lige bag leverpostejen.'],
- ['klar','Laust','Vi bygger om dagen og forsvarer om natten. Og ingen rører mine pandekager!']];
+ ['klar','Laust',['Vi bygger om dagen og forsvarer om natten. Og ingen rører mine pandekager!','Vi bygger om dagen og forsvarer om natten. Og ingen rører fredagsslikket! Det er til Kirsten.','Vi bygger om dagen og forsvarer om natten. Elias siger, at et godt forsvar vinder kampe. Han spiller håndbold, så han ved det.']]];
 var STORY1={1:[['graed','Lillesur','Snøft. Mine venner løb fra mig. Jeg er ikke engang rigtig sur. Jeg er bare sulten.',
    {id:'lille',god:['Giv Lillesur en pandekage (-10 guld)','graedgod','Lillesur','Mums! Jeg siger til de andre, at I er søde. Nogle bliver hjemme og køber pandekager i stedet.'],ond:['Tag lommepengene (+10 guld)','graedond','Laust','Jeg blev rig! Hvorfor føles det som en våd sok?']}]],
- 2:[['skygge','Sej','Laust! Der fløj noget kæmpestort over os i nat. Og jeg sværger: Det havde hjemmesko på.'],['per','Prutte-Per','Jeg kommer i nat! Når jeg prutter, løber de andre hurtigere. Det gør alle faktisk.']],
- 3:[['grum','Direktør Grum','Goddag. Jeg er direktør for Surhed A/S. I nat kommer jeg personligt. Jeg har taget slips på.'],
+ 2:[['skygge','Sej','Laust! Der fløj noget kæmpestort over os i nat. Og jeg sværger: Det havde hjemmesko på.'],['per','Prutte-Per',['Jeg kommer i nat! Når jeg prutter, løber de andre hurtigere. Det gør alle faktisk.','Jeg kommer i nat! Jeg har spist tre dåser bønner. Bare sig det.','Jeg kommer i nat! Jeg kan prutte nationalsangen. Næsten hele.']]],
+ 3:[['grum','Direktør Grum',['Goddag. Jeg er direktør for Surhed A/S. I nat kommer jeg personligt. Jeg har taget slips på.','Goddag. Jeg er direktør for Surhed A/S. I nat holder vi møde. Hos jer. Med kaffe. Uden kage.']],
    ['klaus','Klaus','Jeg hader mit job hos Grum! Vil I høre en vits? Hvorfor gik telefonen med briller? Den havde mistet sine kontakter!',
    {id:'klaus',god:['Grin, og giv en drikkeskilling (-10 guld)','klausgod','Klaus','Nogen grinede! Jeg siger op! Og jeg tager en klovn med mig hver nat.'],ond:['Sig buh, og sælg billetter (+15 guld)','klausond','Klaus','Det var min bedste vits. Nu bliver jeg rigtig sur.']}]],
- 4:[['taske','Laust','Grum tabte sin mappe. Her er et foto af en drage helt alene. Mon det er dragen, der er den rigtige chef?'],['sofie','Selfie-Sofie','Hej følgere! I nat angriber jeg et hus. Min blitz blænder alle tårne, så husk at smile!']],
+ 4:[['taske','Laust','Grum tabte sin mappe. Her er et foto af en drage helt alene. Mon det er dragen, der er den rigtige chef?'],['sofie','Selfie-Sofie',['Hej følgere! I nat angriber jeg et hus. Min blitz blænder alle tårne, så husk at smile!','Hej følgere! Husk at like og abonnere! I nat laver jeg en video, hvor jeg angriber et hus. Smil til kameraet!']]],
  5:[['brev','Dennis','Der lå et brev i postkassen. Det var lidt brændt i kanten.',
-   {id:'brev',god:['Skriv tilbage med kage (-20 guld)','brevgod','Dennis','Nogen svarede! Jeg kommer stadig. Men jeg har fået lidt ondt i maven af glæde.'],ond:['Brug brevet som brænde (+25 guld)','brevond','Laust','Hyggelig varme. Men det lugter lidt af dårlig samvittighed.']}],['drama','Drama-Dronningen','BUHUUU! Når jeg græder, får alle mine venner mere liv. Og jeg græder HELE tiden!']],
+   {id:'brev',god:['Skriv tilbage med kage (-20 guld)','brevgod','Dennis','Nogen svarede! Jeg kommer stadig. Men jeg har fået lidt ondt i maven af glæde.'],ond:['Brug brevet som brænde (+25 guld)','brevond','Laust','Hyggelig varme. Men det lugter lidt af dårlig samvittighed.']}],['drama','Drama-Dronningen',['BUHUUU! Når jeg græder, får alle mine venner mere liv. Og jeg græder HELE tiden!','BUHUUU! Ingen har sagt, at min krone er pæn! Når jeg græder, får mine venner mere liv. Så nu græder jeg ekstra meget!']]],
  6:[['tal','Laust','Se statistikken! Dragen er blevet brugt nul gange. Selv auberginen har flere! Derfor er Dennis så sur.'],
-   ['brol','Dennis','HVIS JEG IKKE MÅ SMILE, SKAL INGEN SMILE! Og hvor er mine hjemmesko? Nå, de er på.']]};
+   ['brol','Dennis',['HVIS JEG IKKE MÅ SMILE, SKAL INGEN SMILE! Og hvor er mine hjemmesko? Nå, de er på.','HVIS JEG IKKE MÅ SMILE, SKAL INGEN SMILE! ... Har nogen set min tandbørste? Nej? FINT! RAAAAR!','JEG ER DENNIS! Den mest oversete drage i hele telefonen! I nat bliver jeg set. Af ALLE!']]]};
 var GODEND1=[['send','Laust','Stop krigen! Jeg gør det nu. Jeg finder dragen. Jeg trykker på den. Og jeg trykker ... SEND.'],['fest','Dennis','Jeg er blevet BRUGT! Så blev Dennis grillmester, Lillesur fik pandekager, og alle i Tastaturland fik kage. SLUT.']];
 var OKEND1=[['flugt','','Dennis fløj grædende væk. Smilet var reddet, men Laust havde en klump i maven.'],['sko','Laust','Dennis glemte sin ene hjemmesko. Måske skulle jeg have været lidt sødere undervejs? (Der findes en anden slutning!)']];
-var LOSTEND1=[['tabt','Direktør Grum','Smilet er vores! Og pandekagerne smager fantastisk. Jeg er stadig sur, men mæt.']];
+var LOSTEND1=[['tabt','Direktør Grum',['Smilet er vores! Og pandekagerne smager fantastisk. Jeg er stadig sur, men mæt.','Smilet er vores! Og fredagsslikket. Det smager af sejr. Og lidt af lakrids.']]];
 var INTRO2=[['send','Laust','Dennis er blevet brugt én gang. Nu er han verdens gladeste drage. Og telefonen? Den har fået en notifikation.'],
- ['flod','Laust','NI TUSIND NI HUNDREDE NITTENI ULÆSTE BESKEDER? Hvem skriver så meget? Min mormor skriver mindre, og hun skriver HELE tiden.'],
+ ['flod','Laust',['NI TUSIND NI HUNDREDE NITTENI ULÆSTE BESKEDER? Hvem skriver så meget? Min mormor skriver mindre, og hun skriver HELE tiden.','NI TUSIND NI HUNDREDE NITTENI ULÆSTE BESKEDER? Oliver skriver tit "Rocket League?", men så mange gange har han ALDRIG skrevet!']],
  ['spam','Spam-Kongen','Mwahaha! Jeg er Spam-Kongen! Jeg sender beskeder om tilbud på sokker, gratis kager og en prins, der vil give dig penge!'],
  ['klar','Laust','Notifikationsfloden løber lige forbi Munkemaen-filialen. Og vi har fået et nyt tårn: 🤪 Skør! Kom så!']];
 var STORY2={1:[['spam','Spam-Kongen','Har du set mit nyeste tilbud? Køb 1 sok, få 0 sokker gratis! Svar NU, ellers sender jeg 500 flere!',
    {id:'svar',god:['Svar pænt på alle beskeder (-15 guld)','svar','Laust','Tak for tilbuddet, men nej tak. Med venlig hilsen Laust. Ups, det var 400 beskeder. Spam-Kongen blev helt rørt og sender mindre spam.'],ond:['Slå lyden fra (+20 guld)','lydlos','Laust','Ahh, stilhed. Spam-Kongen ved ikke, at jeg ikke lytter. Han råber bare højere nu.']}]],
- 2:[['nina','Notifikations-Nina','DING! Du har en ny besked! DING! Nogen har liket dit billede! DING! Det var mig! DING! I nat kommer jeg på besøg. DING!']],
+ 2:[['nina','Notifikations-Nina',['DING! Du har en ny besked! DING! Nogen har liket dit billede! DING! Det var mig! DING! I nat kommer jeg på besøg. DING!','DING! Elias har sendt dig en besked! DING! Nej, det var mig! DING! I nat kommer jeg! DING!']]],
  3:[['taske','Laust','Nina tabte sin telefon. Den har 3 % strøm. Hvis telefonen løber tør, slukker hele Tastaturland. Det må ikke ske!']],
- 4:[['spam','Spam-Kongen','I nat kommer jeg selv! Med ALLE mine beskeder! Også dem med kattevideoer!']]};
+ 4:[['spam','Spam-Kongen',['I nat kommer jeg selv! Med ALLE mine beskeder! Også dem med kattevideoer!','I nat kommer jeg selv! Med 10.000 beskeder om gratis fredagsslik. Ingen af dem er sande. MWAHAHA!']]]};
 var GODEND2=[['spamglad','Spam-Kongen','Okay, okay. I har afmeldt mig. Jeg bliver nyhedsbrev i stedet. Kun én mail om ugen. Med kattevideoer. SLUT PÅ BANE 2.']];
 var OKEND2=[['spam','Spam-Kongen','Jeg kommer igen! I jeres spamfilter! ... Hvor er udgangen? Nå. SLUT PÅ BANE 2.']];
-var LOSTEND2=[['spam','Spam-Kongen','Huset er druknet i beskeder! Lausts mormor fik 50.000 tilbud på sokker. Hun købte dem alle.']];
+var LOSTEND2=[['spam','Spam-Kongen',['Huset er druknet i beskeder! Lausts mormor fik 50.000 tilbud på sokker. Hun købte dem alle.','Huset er druknet i beskeder! Nu kan ingen finde Rocket League-invitationerne. Det er det værste, der er sket.']]];
 var INTRO3=[['bjerg','Laust','Telefonen har kun 12 % strøm! Opladeren ligger på toppen af Batteri-Bjerget. Og der er KOLDT.'],
  ['dagmar','Dagmar','DENNIS! Hvorfor har du ikke ringet til din mor? Du har en ny ven, og din mor hører det fra en NOTIFIKATION?'],
  ['dagmar','Dennis','Mor, du gør det pinligt! Og hun har taget alle sine veninder med. Og de er SURE.'],
- ['klar','Laust','Fem nætter til toppen. Vi skal nå opladeren, før batteriet dør. Og ingen tager min kakao!']];
+ ['klar','Laust',['Fem nætter til toppen. Vi skal nå opladeren, før batteriet dør. Og ingen tager min kakao!','Fem nætter til toppen. Oliver siger, at det er ligesom at score i Rocket League. Bare op ad bakke. Og med sne.']]];
 var STORY3={1:[['dagmar','Dagmar','Ingen ringer til mig. Jeg har en telefon med 47 emojis af blomster, og INGEN bruger dem!',
    {id:'ring',god:['Ring til Dagmar (-15 guld)','dagmarglad','Dagmar','Åh, en opringning! Hvor sødt! Jeg er stadig sur, men lidt mindre. Måske 15 % mindre.'],ond:['Sæt hende på lydløs (+20 guld)','lav','Laust','Hun ved det ikke. Men hun stirrer. Mor-blikket virker gennem lydløs.']}]],
- 2:[['bjerg','Laust','Batteriet er på 7 %. Jeg har slukket for lyset, wifi og min lillebror. Bare for en sikkerheds skyld.']],
+ 2:[['bjerg','Laust',['Batteriet er på 7 %. Jeg har slukket for lyset, wifi og min lillebror. Bare for en sikkerheds skyld.','Batteriet er på 7 %. Kirsten foreslog at hoppe på trampolin for at lave strøm. Det virker ikke. Men det er sjovt.']]],
  3:[['dagmar','Dennis','Laust, min mor er på vej op ad bjerget. Hun har sin håndtaske med. Den vejer 40 kilo. Den er fuld af hostesaft.']],
  4:[['bjerg','Laust','2 % strøm! Sidste nat! Opladeren er lige her. Og Dagmar ... er lige der.']]};
 var GODEND3=[['kakao','Dagmar','Du ringede til mig, Laust. Så du må gerne låne opladeren. Og så drikker vi alle sammen kakao. Telefonen: 100 %. SLUT.']];
 var OKEND3=[['lav','','Telefonen slukkede ... og tændte igen på 1 %. Puha. Dagmar fløj sur hjem. Måske skulle nogen ringe til hende? (Der er en anden slutning!)']];
-var LOSTEND3=[['lav','Dagmar','Batteriet døde! Nu må alle læse en bog. På PAPIR. Mwahaha!']];
+var LOSTEND3=[['lav','Dagmar',['Batteriet døde! Nu må alle læse en bog. På PAPIR. Mwahaha!','Batteriet døde! Nu må alle spille håndbold udenfor. Elias er glad. Vi andre er bange for bolden.']]];
 var TALES=[{intro:INTRO1,story:STORY1,god:GODEND1,ok:OKEND1,lost:LOSTEND1,good:function(G){return G.kind>=2}},{intro:INTRO2,story:STORY2,god:GODEND2,ok:OKEND2,lost:LOSTEND2,good:function(G){return G.kind>=1}},{intro:INTRO3,story:STORY3,god:GODEND3,ok:OKEND3,lost:LOSTEND3,good:function(G){return G.kind>=1}}];
 // Morgenavisen: skrives ud fra hvordan natten gik
 var paper=null;
@@ -4771,6 +4804,7 @@ function makePaper(G,final){var h=G.hist[G.hist.length-1]||{lost:0,kills:{},leak
  return ['avis','Tastaturland Tidende',head+' '+sub]}
 var story=null,tale=true;try{tale=localStorage.getItem('munkehistorie')!='fra'}catch(e){}
 // Morgenbesked: nye tårne, nye opgraderingstrin og nye monstre (sider til tell(); p[4] = hvad scenen 'nyt' tegner)
+function venSider(G){var b=venBesoeg(G);if(!b)return [];var V=VENNER[b.k];return [['ven',V.navn,V.txt[Math.floor(terning()*V.txt.length)]+' ('+b.gave+')',null,{ven:b.k}]]}
 function nyeSider(G){var x=nytIDag(G),o=[];
  if(x.taarne.length||x.trin.length){var s=[],tr={};
   x.taarne.forEach(function(k){var T=TOWERS[k],w=waveOf(G),god=Object.keys(w).filter(function(q){var R=MONSTERS[q].res;return w[q]&&R&&R[k]>1}).map(function(q){return MONSTERS[q].icon+' '+MONSTERS[q].name});
@@ -4779,9 +4813,12 @@ function nyeSider(G){var x=nytIDag(G),o=[];
   for(var lv in tr)s.push('⬆️ '+tr[lv].join(' og ')+' kan nu '+(lv==3?'forvandles (trin 3)':'opgraderes til trin '+lv)+'.');
   o.push(['nyt','Laust',s.join(' '),null,{titel:x.taarne.length?'NYT TÅRN!':'NYE OPGRADERINGER!',ic:(x.taarne.length?x.taarne:x.trin.map(function(q){return q[0]})).map(function(k){return TOWERS[k].icon}),glimt:true}])}
  for(var i=0;i<x.monstre.length;i+=2){var del=x.monstre.slice(i,i+2);
-  o.push(['nyt','Laust',(i?'👾 Og: ':'👾 NYE MONSTRE I NAT: ')+del.map(function(k){var M=MONSTERS[k];return M.icon+' '+M.name+(M.note?': '+M.note:'')}).join('. ')+'.',null,{titel:'NYE MONSTRE I NAT!',ic:del.map(function(k){return MONSTERS[k].icon})}])}
+  o.push(['nyt','Laust',(i?'👾 Og: ':'👾 NYE MONSTRE I NAT: ')+del.map(function(k){var M=MONSTERS[k];var Hu=humoer(G,k);return M.icon+' '+M.name+(M.note?': '+M.note:'')+(Hu?'. I nat: '+Hu.ic+' '+Hu.navn+'! '+M.name+' '+Hu.txt:'')}).join('. ')+'.',null,{titel:'NYE MONSTRE I NAT!',ic:del.map(function(k){return MONSTERS[k].icon})}])}
  return o}
-function tell(list,done){closePanel();if(!tale||!list){if(done)done();return}story={l:list.slice(),i:0,t:0,n:0,done:done};sel=-1;drag=null;bub=[];ann=null;showTale()}
+function tell(list,done){closePanel();
+ // Variation: står der flere udgaver af en replik ([...]), vælges én tilfældigt (uden VARIATION altid den første).
+ // Bruger variationens egen terning (terning() i logik/data.js), så historien aldrig ændrer spillets tilfældigheder (påskeæg, monstre).
+ if(list)list=list.map(function(p){if(!Array.isArray(p[2]))return p;var q=p.slice();q[2]=p[2][VARIATION?Math.floor(terning()*p[2].length):0];return q});if(!tale||!list){if(done)done();return}story={l:list.slice(),i:0,t:0,n:0,done:done};sel=-1;drag=null;bub=[];ann=null;showTale()}
 function showTale(){var p=story.l[story.i];story.t=0;story.n=0;$('who').textContent=p[1];$('who').hidden=!p[1];$('say').textContent='';$('opts').innerHTML='';$('tale').hidden=false;
  var mk=function(t,fn,dis){var b=document.createElement('button');b.textContent=t;b.disabled=!!dis;b.onclick=function(e){e.stopPropagation();fn()};$('opts').appendChild(b);return b};
  if(p[3])['god','ond'].forEach(function(o){var q=p[3][o],C=CHOICES[p[3].id][o];mk(q[0],function(){if(!choose(G,p[3].id,o))return;tone(o=='god'?600:220,.4,'triangle',o=='god'?1200:110);story.l.splice(story.i+1,0,[q[1],q[2],q[3]]);nextTale()},G.gold+C.gold<0).className='go'});
@@ -4840,12 +4877,12 @@ function fun(dt){
  if(comboT<=0&&kills.length>=5){shout(kills.length+' PÅ STRIBE! '+any(['WAUW!','VILDT!','SEJT!','HOLD DA OP!']));comboT=9}}
 function onFun(e){
  if(e=='night')shout(newRoute(G.night)?'NY VEJ! HOLD ØJE MED '+newRoute(G.night).name.toUpperCase()+'EN!':any(['DE SURE KOMMER!','GEM SLIKKET!','LÅS TOILETTET!','SUR-ALARM!']),'#ff7ad9');
- if(e=='boss'){var B=G.mons.filter(function(m){return MONSTERS[m.k].boss}).pop();shout(B?{d:'ÅH NEJ! DENNIS!',pp:'PRUTTE-PER! HOLD VEJRET!',o:'DIREKTØREN HAR SLIPS PÅ!',sf:'SIG CHEEEESE!',dq:'DRAMA! DRAMA! DRAMA!',nn:'DING DING DING DING!',sk:'SPAM-KONGEN! TJEK DIN INDBAKKE!',dm:'DAGMAR ER HER! RYD OP PÅ DIT VÆRELSE!'}[B.k]:'HJÆLP!','#ff6b5c')}
+ if(e=='boss'){var B=G.mons.filter(function(m){return MONSTERS[m.k].boss}).pop();shout(B?{d:'ÅH NEJ! DENNIS!',pp:'PRUTTE-PER! HOLD VEJRET!',o:'DIREKTØREN HAR SLIPS PÅ!',sf:'SIG CHEEEESE!',dq:'DRAMA! DRAMA! DRAMA!',nn:'DING DING DING DING!',sk:'SPAM-KONGEN! TJEK DIN INDBAKKE!',dm:'DAGMAR ER HER! RYD OP PÅ DIT VÆRELSE!'}[B.k]:'HJÆLP!','#ff6b5c');var Hu=B&&humoer(G,B.k);if(Hu)say({x:B.x,y:B.y-50},Hu.ic+' '+Hu.navn+'! '+Hu.txt)}
  var A={prut:['PRUUUT!','pp'],moede:['MØDE NU!','o'],blitz:['KLIK! BLITZ!','sf'],graad:['BUHUHUUU!','dq'],ding:['DING!','nn'],spam:['SPAM! SPAM!','sk'],mor:['MOR-BLIKKET!','dm']}[e];if(A){var am=G.mons.filter(function(m){return m.k==A[1]})[0];if(am)comic(am.x,am.y-50,A[0])}
  if(e=='day'&&!tale)shout(any(['GODMORGEN!','VI LEVER!','HVEM VIL HA PANDEKAGER?','PYHA!']));
  if(e=='hurt')say({x:MAP.home[0],y:MAP.home[1]-30},any(['AV! Mit vindue!','Tør jeres sko af!','Ikke på tæppet!','Ikke mit køleskab!']));
  if(e=='lost')shout('ÅH NEEEJ!','#ff6b5c');if(e=='won')shout('SEJR! KAGE TIL ALLE!');
- if(e=='day'){var st=TALES[MAP.id].story[G.night]||[];tell([makePaper(G)].concat(nyeSider(G),st))}
+ if(e=='day'){var st=TALES[MAP.id].story[G.night]||[];tell([makePaper(G)].concat(venSider(G),nyeSider(G),st))}
  if(e=='morph'){var t=G.towers[sel];if(t)shout(iconOf(t)+' '+nameOf(t).toUpperCase()+'!','#7affd4')}
  if(e=='night'&&MAP.id==2&&G.night==4)say({x:MAP.laust[0],y:MAP.laust[1]-40},'Batteri: 1 %. Det her er FINE.')}
 var SAY={tower:['Spis en smiley!','Hov, undskyld! Nå nej.','Se, uden hænder!','Hvem pruttede?','Emoji-power!','Du er blokeret!','Jeg har ingen krop. Det er okay.','Skærmtid slut!'],mon:['Jeg er ikke sur, jeg er bare rød!','Er vi der snart?','Hvem tog mine chips?','Mandag igen!','Jeg skal tisse!','Min mor sagde, jeg måtte være her!','Jeg har 1 % strøm!'],
