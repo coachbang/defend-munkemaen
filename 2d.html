@@ -141,7 +141,7 @@ var RES={
  z:{is:0,gift:1.5}, l:{gift:0,kanon:1.4}, fn:{ild:0,is:1.5}, dj:{skor:0,ild:.3,bue:1.3},
  d:{is:.5}, dm:{skor:0,ild:.5}, pp:{gift:.2}, sf:{bue:.45}, dq:{is:.2}, sk:{gift:.5}};
 for(var rk in RES)MONSTERS[rk].res=RES[rk];
-MONSTERS.g.note='Helt almindelig og sur';MONSTERS.e.note='Hurtig og hidsig: for varm til at fryse helt';MONSTERS.c.note='Deler sig i to. Er allerede skør, så Skør virker ikke';MONSTERS.m.note='Lille og hurtig';MONSTERS.d.note='Dennis. Bliver hurtigere, når han har lidt liv tilbage';MONSTERS.s.note='lugter allerede, tåler lidt Kvalm';
+MONSTERS.g.note='Helt almindelig og sur';MONSTERS.e.note='Hurtig og hidsig: for varm til at fryse helt';MONSTERS.c.note='Deler sig i to. Er allerede skør, så Skør virker ikke';MONSTERS.m.note='Lille og hurtig';MONSTERS.d.note='Dennis. Bliver hurtigere, når han har lidt liv tilbage';MONSTERS.s.note='lugter allerede, så Kvalm virker slet ikke. Hed virker godt';
 // Baner: sti, pladser, nætter og vejr. off = hvor stærke monstrene starter, bossx = bosser stærkere/svagere.
 var MAPS=[
  {name:'Munkemaen',off:0,bossx:1,gold:0,lastLabel:'Start dragenatten',
@@ -150,8 +150,10 @@ var MAPS=[
   home:[875,410],portal:[34,118,-.06],laust:[905,545],
   extra:[{from:4,w:1,portal:[430,575,0],name:'tunnel',pts:[[430,640],[430,490],[430,170],[640,170],[640,420],[850,420]],news:'DE SURE HAR GRAVET EN TUNNEL!',why:'En ny indgang åbner ved emoji-museet.'}],
   forecast:['klar','regn','klar','taage','regn','klar','taage'],
+  // Oplåsning: den nat (G.night om dagen før), tårnet kan bygges. 99 = åbner først på bane 2. Opgraderingstrin åbner én nat ad gangen bagefter.
+  unlock:{bue:0,kanon:0,ild:1,gift:2,rig:3,is:4,skor:99},
   nights:[{g:12,e:4},{g:12,e:6,gh:3,pa:3},{g:12,e:8,s:2,c:2,z:2,pp:1},{g:10,e:8,s:3,c:2,n:4,zo:3,o:1},{g:10,e:10,s:4,c:4,l:4,gh:4,pa:4,sf:1},{g:10,e:10,s:6,c:4,y:6,n:4,fn:4,dq:1},{g:12,e:12,s:5,c:5,gh:4,l:3,z:3,y:3,zo:4,dj:3,d:1}]},
- {name:'Notifikationsfloden',mainW:2,off:2.8,bossx:1.1,gold:300,lastLabel:'Start spam-natten',
+ {name:'Notifikationsfloden',nyt:['skor'],mainW:2,off:2.8,bossx:1.1,gold:300,lastLabel:'Start spam-natten',
   path:[[1000,100],[800,100],[800,290],[560,290],[560,110],[320,110],[320,300],[140,300],[140,480],[470,480]],
   spots:[[680,195],[440,200],[230,200],[865,235],[680,375],[440,390],[230,390],[300,560]],
   home:[530,470],portal:[930,96,.06],laust:[628,548],
@@ -225,12 +227,18 @@ function ability(m,G){
  if(m.k=='dq'){G.events.push('graad');G.fx.push({x:m.x,y:m.y,t:.25,r:120,e:'💧'});near(G,m,140,function(q){q.hp=Math.min(q.max,q.hp+q.max*.2);q.healed=.6})}}
 function waveOf(G){var w={},n=NIGHTS[G.night],L=G.level||0;for(var k in n)w[k]=MONSTERS[k].boss?n[k]:Math.round(n[k]*(1+.3*L));var X=G.mods&&G.mods.extra;if(X)for(k in X)w[k]=(w[k]||0)+X[k];for(var id in G.story){var L=CHOICES[id][G.story[id]].less;if(L)for(k in L)if(w[k])w[k]=Math.max(0,w[k]-L[k])}return w}
 function newGame(mode,map,level){useMap(map||0);return {level:level||0,mods:{},log:[],eggs:pickEggs(),found:[],nt:0,t0:Date.now(),nd:{},map:MAP.id,hist:[],nk:{},nl:[],l0:0,story:{},kind:0,mode:mode,gold:MODES[mode].gold+MAP.gold,lives:MODES[mode].lives,night:0,phase:'day',towers:SPOTS.map(function(){return null}),mons:[],shots:[],queue:[],wait:0,fx:[],events:[]}}
-function build(G,i,k){if(G.phase!='day'||G.towers[i]||G.gold<TOWERS[k].cost)return false;G.gold-=TOWERS[k].cost;G.towers[i]={k:k,cd:0,aim:'forrest',bn:G.night};G.events.push('build');lg(G,'byg',{k:k,plads:i});return true}
+// === OPLÅSNING: tårne åbner én ad gangen (MAP.unlock). Trin lv åbner, når tårnet har været åbent i lv nætter. Uden MAP.unlock er alt åbent. ===
+function aabnesNat(k){return MAP.unlock?MAP.unlock[k]:-9}
+function taarnAaben(G,k){return G.night>=aabnesNat(k)}
+function trinAabent(G,k,lv){return G.night>=aabnesNat(k)+lv}
+function nytIDag(G){var n=G.night,o={taarne:[],trin:[],monstre:newcomers(G)};
+ Object.keys(TOWERS).forEach(function(k){var u=aabnesNat(k);if(u==n&&MAP.unlock)o.taarne.push(k);if(n==0&&(MAP.nyt||[]).indexOf(k)>=0)o.taarne.push(k);for(var lv=1;lv<=3;lv++)if(MAP.unlock&&u+lv==n)o.trin.push([k,lv])});return o}
+function build(G,i,k){if(G.phase!='day'||G.towers[i]||G.gold<TOWERS[k].cost||!taarnAaben(G,k))return false;G.gold-=TOWERS[k].cost;G.towers[i]={k:k,cd:0,aim:'forrest',bn:G.night};G.events.push('build');lg(G,'byg',{k:k,plads:i});return true}
 function lg(G,a,o){if(!G.log)return;o=o||{};o.nat=G.night+1;o.handling=a;o.guld=G.gold;G.log.push(o)}
 function moveTower(G,a,b){if(G.phase!='day'||a==b||!G.towers[a]||!SPOTS[b])return false;var t=G.towers[b];G.towers[b]=G.towers[a];G.towers[a]=t;G.events.push('build');lg(G,'flyt',{fra:a,til:b});return true}
 function upCost(t){var l=lvOf(t);return l==3?0:Math.round(TOWERS[t.k].cost*UPCOST[l]/5)*5}
 function rangeOf(G,t){return stat(t).range*weather(G).range*((G.mods&&G.mods.range)||1)}
-function upgrade(G,i,key){var t=G.towers[i];if(G.phase!='day'||!t||!choices(t).some(function(q){return q.key==key})||G.gold<upCost(t))return false;var c=upCost(t);G.gold-=c;t.paid=(t.paid||0)+c;t.path=(t.path||[]).concat(key);lg(G,'opgrader',{k:t.k,plads:i,vej:t.path.join(''),navn:nameOf(t)});G.events.push(lvOf(t)==3?'morph':'build');return true}
+function upgrade(G,i,key){var t=G.towers[i];if(G.phase!='day'||!t||!trinAabent(G,t.k,lvOf(t)+1)||!choices(t).some(function(q){return q.key==key})||G.gold<upCost(t))return false;var c=upCost(t);G.gold-=c;t.paid=(t.paid||0)+c;t.path=(t.path||[]).concat(key);lg(G,'opgrader',{k:t.k,plads:i,vej:t.path.join(''),navn:nameOf(t)});G.events.push(lvOf(t)==3?'morph':'build');return true}
 function sellValue(t){return Math.floor((TOWERS[t.k].cost+(t.paid||0))*.7)}
 function sell(G,i){var t=G.towers[i];if(G.phase!='day'||!t)return;G.gold+=sellValue(t);lg(G,'sælg',{k:t.k,plads:i,vej:(t.path||[]).join('')});G.towers[i]=null}
 function startNight(G){
@@ -596,6 +604,10 @@ function confetti(){for(var i=0;i<70;i++){c.save();c.translate((i*139+Math.sin(c
 function cake(x,y,s){at(x,y,s,function(){box(-80,-10,160,60,10,'#ff86b8');box(-60,-56,120,50,10,'#fff3e0');[-36,0,36].forEach(function(X){line([[X,-58],[X,-84]],7,'#3d6fd9');ell(X,-94+Math.sin(clock*9+X)*2,6,10,'#ff9d3c',2)});for(var i=0;i<8;i++)ell(-70+i*20,4,9,9,'#fff',2)})}
 // --- scener (a = sekunder siden scenen startede)
 var ART={
+ // Morgenbesked 'Nyt i dag': store ikoner (nye tårne eller monstre) fra sidens p[4]
+ nyt:function(a){var V=(story&&story.l[story.i][4])||{ic:[]},n=V.ic.length||1,big=Math.min(170,760/n);rays(480,280,V.glimt?'#fff4c2':'#ffd9d2',V.glimt?'#ffe69a':'#ffb9ad');dots('rgba(42,24,80,.12)');
+  txt(V.titel||'',480,80,58,V.glimt?'#c2182b':'#2a1850','900');
+  V.ic.forEach(function(e,i){var x=480+(i-(n-1)/2)*Math.min(300,820/n),y=270+Math.sin(a*3+i)*10,s=Math.min(1,a*3);em(e,x,y,big*s,Math.sin(a*2+i)*.1);if(V.glimt){em('✨',x+big*.42,y-big*.42,44+Math.sin(a*6+i)*8);txt('NYT!',x,y+big*.62,30,'#c2182b','900')}})},
  land:function(a){dayscape();[['#ffd23f',150,'glad'],['#ffb13d',300,'glad'],['#8affa0',660,'glad'],['#ffd23f',810,'glad']].forEach(function(h,i){head(h[1],400-(i%2)*26,1.1,h[0],h[2],{arm:i%2==0,shades:i==1,hat:i==3,hop:3})});house(480,330,1.6,1,0)},
  munk:function(a){rays(480,290,'#ffd9ea','#ffc2dc');dots('rgba(201,42,91,.18)');munk(480,270,1.9,'kig',{arm:true,talk:true});bolt(170,90,1.2);bolt(800,110,1.2)},
  krak:function(a){nightscape();phone(480,255,1.25+Math.min(.25,a*.1),{rot:Math.sin(a*20)*.04*Math.max(0,1-a),face:a>1.2});[[-220,'#ff5a3c'],[-130,'#e23c3c'],[140,'#ff5a3c'],[230,'#e23c3c']].forEach(function(h,i){var q=Math.min(1,Math.max(0,a-1-i*.25));if(q>0)head(480+h[0]*q,290+q*80,.85*q+.1,h[1],'sur',{hop:5})});if(a<1.6)boom(480,120,120,'KRAK!')},
@@ -700,7 +712,7 @@ var LOSTEND1=[['tabt','Direktør Grum','Smilet er vores! Og pandekagerne smager 
 var INTRO2=[['send','Laust','Dennis er blevet brugt én gang. Nu er han verdens gladeste drage. Og telefonen? Den har fået en notifikation.'],
  ['flod','Laust','NI TUSIND NI HUNDREDE NITTENI ULÆSTE BESKEDER? Hvem skriver så meget? Min mormor skriver mindre, og hun skriver HELE tiden.'],
  ['spam','Spam-Kongen','Mwahaha! Jeg er Spam-Kongen! Jeg sender beskeder om tilbud på sokker, gratis kager og en prins, der vil give dig penge!'],
- ['klar','Laust','Notifikationsfloden løber lige forbi Munkemaen-filialen. Vi har nye tårne: 🥵 Hed, 🤑 Rig og 🤪 Skør. Kom så!']];
+ ['klar','Laust','Notifikationsfloden løber lige forbi Munkemaen-filialen. Og vi har fået et nyt tårn: 🤪 Skør! Kom så!']];
 var STORY2={1:[['spam','Spam-Kongen','Har du set mit nyeste tilbud? Køb 1 sok, få 0 sokker gratis! Svar NU, ellers sender jeg 500 flere!',
    {id:'svar',god:['Svar pænt på alle beskeder (-15 guld)','svar','Laust','Tak for tilbuddet, men nej tak. Med venlig hilsen Laust. Ups, det var 400 beskeder. Spam-Kongen blev helt rørt og sender mindre spam.'],ond:['Slå lyden fra (+20 guld)','lydlos','Laust','Ahh, stilhed. Spam-Kongen ved ikke, at jeg ikke lytter. Han råber bare højere nu.']}]],
  2:[['nina','Notifikations-Nina','DING! Du har en ny besked! DING! Nogen har liket dit billede! DING! Det var mig! DING! I nat kommer jeg på besøg. DING!']],
@@ -743,6 +755,17 @@ function makePaper(G,final){var h=G.hist[G.hist.length-1]||{lost:0,kills:{},leak
  paper={head:head,lines:lines.slice(0,3),sub:sub,lost:L,mood:L==0?'glad':L>3?'bange':'kig',date:final?'Ekstraudgave!':'Dag '+(G.night+1)+' · '+MAP.name,hero:tk?TOWERS[tk[0]].icon:'',heroName:tk?TOWERS[tk[0]].name+' ('+tk[1]+')':''};
  return ['avis','Tastaturland Tidende',head+' '+sub]}
 var story=null,tale=true;try{tale=localStorage.getItem('munkehistorie')!='fra'}catch(e){}
+// Morgenbesked: nye tårne, nye opgraderingstrin og nye monstre (sider til tell(); p[4] = hvad scenen 'nyt' tegner)
+function nyeSider(G){var x=nytIDag(G),o=[];
+ if(x.taarne.length||x.trin.length){var s=[],tr={};
+  x.taarne.forEach(function(k){var T=TOWERS[k],w=waveOf(G),god=Object.keys(w).filter(function(q){var R=MONSTERS[q].res;return w[q]&&R&&R[k]>1}).map(function(q){return MONSTERS[q].icon+' '+MONSTERS[q].name});
+   s.push('🔓 NYT TÅRN: '+T.icon+' '+T.name+' ('+T.cost+' guld). '+T.role+'.'+(god.length?' Godt mod: '+god.join(', ')+'.':''))});
+  x.trin.forEach(function(q){(tr[q[1]]=tr[q[1]]||[]).push(TOWERS[q[0]].icon+' '+TOWERS[q[0]].name)});
+  for(var lv in tr)s.push('⬆️ '+tr[lv].join(' og ')+' kan nu '+(lv==3?'forvandles (trin 3)':'opgraderes til trin '+lv)+'.');
+  o.push(['nyt','Laust',s.join(' '),null,{titel:x.taarne.length?'NYT TÅRN!':'NYE OPGRADERINGER!',ic:(x.taarne.length?x.taarne:x.trin.map(function(q){return q[0]})).map(function(k){return TOWERS[k].icon}),glimt:true}])}
+ for(var i=0;i<x.monstre.length;i+=2){var del=x.monstre.slice(i,i+2);
+  o.push(['nyt','Laust',(i?'👾 Og: ':'👾 NYE MONSTRE I NAT: ')+del.map(function(k){var M=MONSTERS[k];return M.icon+' '+M.name+(M.note?': '+M.note:'')}).join('. ')+'.',null,{titel:'NYE MONSTRE I NAT!',ic:del.map(function(k){return MONSTERS[k].icon})}])}
+ return o}
 function tell(list,done){closePanel();if(!tale||!list){if(done)done();return}story={l:list.slice(),i:0,t:0,n:0,done:done};sel=-1;drag=null;bub=[];ann=null;showTale()}
 function showTale(){var p=story.l[story.i];story.t=0;story.n=0;$('who').textContent=p[1];$('who').hidden=!p[1];$('say').textContent='';$('opts').innerHTML='';$('tale').hidden=false;
  var mk=function(t,fn,dis){var b=document.createElement('button');b.textContent=t;b.disabled=!!dis;b.onclick=function(e){e.stopPropagation();fn()};$('opts').appendChild(b);return b};
@@ -807,7 +830,7 @@ function onFun(e){
  if(e=='day'&&!tale)shout(any(['GODMORGEN!','VI LEVER!','HVEM VIL HA PANDEKAGER?','PYHA!']));
  if(e=='hurt')say({x:MAP.home[0],y:MAP.home[1]-30},any(['AV! Mit vindue!','Tør jeres sko af!','Ikke på tæppet!','Ikke mit køleskab!']));
  if(e=='lost')shout('ÅH NEEEJ!','#ff6b5c');if(e=='won')shout('SEJR! KAGE TIL ALLE!');
- if(e=='day'){var st=TALES[MAP.id].story[G.night]||[];tell([makePaper(G)].concat(st))}
+ if(e=='day'){var st=TALES[MAP.id].story[G.night]||[];tell([makePaper(G)].concat(nyeSider(G),st))}
  if(e=='morph'){var t=G.towers[sel];if(t)shout(iconOf(t)+' '+nameOf(t).toUpperCase()+'!','#7affd4')}
  if(e=='night'&&MAP.id==2&&G.night==4)say({x:MAP.laust[0],y:MAP.laust[1]-40},'Batteri: 1 %. Det her er FINE.')}
 var SAY={tower:['Spis en smiley!','Hov, undskyld! Nå nej.','Se, uden hænder!','Hvem pruttede?','Emoji-power!','Du er blokeret!','Jeg har ingen krop. Det er okay.','Skærmtid slut!'],mon:['Jeg er ikke sur, jeg er bare rød!','Er vi der snart?','Hvem tog mine chips?','Mandag igen!','Jeg skal tisse!','Min mor sagde, jeg måtte være her!','Jeg har 1 % strøm!'],
@@ -977,11 +1000,14 @@ function ui(){
  set('start','disabled',!day||!!story);if(story)day=false;set('start','textContent',day&&G.night==NIGHTS.length-1?MAP.lastLabel:'Start natten');
  var W=weather(G);set('sky','textContent',(day?'I nat: ':'')+W.icon+' '+W.name);
  var nc=newcomers(G).map(function(k){return MONSTERS[k].icon+' '+MONSTERS[k].name});
- set('msg','textContent',drag&&drag.moved?'Slip tårnet på en anden tast':story?'':day?(newRoute(G.night)?'⚠️ '+newRoute(G.night).why+' Den røde stiplede vej åbner i nat. ':'')+'Tryk på en tom tast for at købe et tårn, eller på et tårn for at opgradere det.'+(nc.length?' Nye i nat: '+nc.join(', ')+' (se 📊 Taktik).':''):'Forsvar huset! Tryk på et tårn for at skifte sigte.');
+ var nyT=day?nytIDag(G).taarne.map(function(k){return TOWERS[k].icon+' '+TOWERS[k].name}):[];
+ set('msg','textContent',drag&&drag.moved?'Slip tårnet på en anden tast':story?'':day?(nyT.length?'🔓 Nyt i dag: '+nyT.join(' og ')+'! ':'')+(newRoute(G.night)?'⚠️ '+newRoute(G.night).why+' Den røde stiplede vej åbner i nat. ':'')+'Tryk på en tom tast for at købe et tårn, eller på et tårn for at opgradere det.'+(nc.length?' Nye i nat: '+nc.join(', ')+' (se 📊 Taktik).':''):'Forsvar huset! Tryk på et tårn for at skifte sigte.');
  if(panel&&panel.gold!==G.gold+'|'+G.phase)renderPanel();
 }
 // ---------- Butik og tårnside
 var panel=null;
+// Oplåsning: tekst til låste tårne og trin (reglerne ligger i logik/regler.js)
+function laasTxt(n){return n>=NIGHTS.length?(n>=99?'🔒 Åbner på bane 2':'🔒 Ikke på denne bane'):'🔒 Åbner dag '+(n+1)}
 function matchup(k){var w=waveOf(G),good=[],bad=[];for(var q in w){if(!w[q])continue;var R=MONSTERS[q].res;if(R&&R[k]!=null){if(R[k]<.7)bad.push(MONSTERS[q].icon);else if(R[k]>1)good.push(MONSTERS[q].icon)}}return {good:good,bad:bad}}
 function statLine(S,G0,t){return '⚔️ '+Math.round(dps(S))+' skade/sek · 🎯 '+Math.round(t?rangeOf(G,t):S.range)+' rækkevidde'+(powers(S).length?'<br>'+powers(S).join(' · '):'')}
 function openBuild(i){panel={kind:'build',i:i};sel=-1;hover=i;renderPanel()}
@@ -990,8 +1016,8 @@ function closePanel(){panel=null;$('panel').hidden=true;hover=-1}
 function renderPanel(){if(!panel)return;var h='',day=G.phase=='day';panel.gold=G.gold+'|'+G.phase;
  if(panel.kind=='build'){if(G.towers[panel.i]){openTower(panel.i);return}
   h+='<h2>🛒 Byg et tårn</h2><div class="sub">Du har 💰 '+G.gold+'. Hold musen over et tårn for at se, hvor langt det skyder.</div>';
-  Object.keys(TOWERS).forEach(function(k){var T=TOWERS[k],S=stat({k:k}),M=matchup(k),can=day&&G.gold>=T.cost;
-   h+='<button class="buy" data-k="'+k+'" style="--c:'+T.color+'"'+(can?'':' disabled')+'><span class="big">'+T.icon+'</span><span class="pr">'+T.cost+' 💰</span><b>'+T.name+'</b><br>'+T.role+'<br>'+statLine(S)+(M.good.length?'<br><span class="ok">Godt mod: '+M.good.join(' ')+'</span>':'')+(M.bad.length?'<br><span class="no">Dårligt mod: '+M.bad.join(' ')+'</span>':'')+'</button>'});
+  Object.keys(TOWERS).forEach(function(k){var T=TOWERS[k],S=stat({k:k}),M=matchup(k),aaben=taarnAaben(G,k),can=day&&G.gold>=T.cost&&aaben;
+   h+='<button class="buy" data-k="'+k+'" style="--c:'+T.color+(aaben?'':';opacity:.45;filter:grayscale(.8)')+'"'+(can?'':' disabled')+'><span class="big">'+T.icon+'</span><span class="pr">'+(aaben?T.cost+' 💰':laasTxt(aabnesNat(k)))+'</span><b>'+T.name+'</b><br>'+T.role+'<br>'+statLine(S)+(M.good.length?'<br><span class="ok">Godt mod: '+M.good.join(' ')+'</span>':'')+(M.bad.length?'<br><span class="no">Dårligt mod: '+M.bad.join(' ')+'</span>':'')+'</button>'});
   if(!day)h+='<p>Tårne kan kun bygges om dagen.</p>'}
  else{var t=G.towers[panel.i];if(!t){closePanel();return}var S=stat(t),T=TOWERS[t.k],ch=choices(t),cst=upCost(t),lv=lvOf(t);
   h+='<h2>'+iconOf(t)+' '+nameOf(t)+'</h2><div class="sub">'+T.role+(lv?' · '+nodes(t).map(function(n){return n.name}).join(' → '):'')+'<br>Trin '+lv+' af 3</div>';
@@ -999,8 +1025,8 @@ function renderPanel(){if(!panel)return;var h='',day=G.phase=='day';panel.gold=G
   h+='<div style="font-weight:800;margin-top:8px">🎯 Sigter efter</div><div class="aims">'+Object.keys(AIMS).map(function(a){return '<button data-aim="'+a+'" class="'+(t.aim==a?'on':'')+'">'+AIMS[a]+'</button>'}).join('')+'</div>';
   if(lv==3)h+='<p>✨ Fuldt forvandlet! Det her tårn kan ikke blive stærkere.</p>';
   else{h+='<div style="font-weight:800">⬆️ '+(lv==0?'Vælg retning':lv==1?'Vælg udstyr':'Vælg forvandling')+'</div>';if(lv==0)h+='<div class="sub">Retningen kan ikke ændres bagefter.</div>';
-   ch.forEach(function(q,j){var n=q.n,can=day&&G.gold>=cst,next=stat({k:t.k,path:(t.path||[]).concat(q.key)});
-    h+='<button class="buy" data-up="'+q.key+'" style="--c:'+T.color+'"'+(can?'':' disabled')+'><span class="big">'+(lv==2?n.icon:j?'🔹':'🔸')+'</span><span class="pr">'+cst+' 💰</span><b>'+n.name+'</b>'+(n.info?' · '+n.info:'')+'<br>'+delta(t,q.key)+(lv==0?'<br><span class="tag">Fører til '+PATHS[t.k][q.key].fx.icon+' '+PATHS[t.k][q.key].fx.name+' eller '+PATHS[t.k][q.key].fy.icon+' '+PATHS[t.k][q.key].fy.name+'</span>':'')+(lv==1?'<br><span class="tag">Bagefter: '+PATHS[t.k][t.path[0]].fx.icon+' eller '+PATHS[t.k][t.path[0]].fy.icon+'</span>':'')+'</button>'});
+   ch.forEach(function(q,j){var n=q.n,laas=!trinAabent(G,t.k,lv+1),can=day&&G.gold>=cst&&!laas,next=stat({k:t.k,path:(t.path||[]).concat(q.key)});
+    h+='<button class="buy" data-up="'+q.key+'" style="--c:'+T.color+'"'+(can?'':' disabled')+'><span class="big">'+(lv==2?n.icon:j?'🔹':'🔸')+'</span><span class="pr">'+(laas?laasTxt(aabnesNat(t.k)+lv+1):cst+' 💰')+'</span><b>'+n.name+'</b>'+(n.info?' · '+n.info:'')+'<br>'+delta(t,q.key)+(lv==0?'<br><span class="tag">Fører til '+PATHS[t.k][q.key].fx.icon+' '+PATHS[t.k][q.key].fx.name+' eller '+PATHS[t.k][q.key].fy.icon+' '+PATHS[t.k][q.key].fy.name+'</span>':'')+(lv==1?'<br><span class="tag">Bagefter: '+PATHS[t.k][t.path[0]].fx.icon+' eller '+PATHS[t.k][t.path[0]].fy.icon+'</span>':'')+'</button>'});
    if(!day)h+='<p>Opgrader om dagen.</p>'}
   if(day)h+='<button id="psell">Sælg for '+sellValue(t)+' 💰</button> <span class="tag" style="font-size:13px">Træk tårnet for at flytte det gratis.</span>'}
  var P=$('pbody');P.innerHTML=h;$('panel').hidden=false;var lft=SPOTS[panel.i][0]>560;$('panel').style.left=lft?'6px':'auto';$('panel').style.right=lft?'auto':'6px';
@@ -1048,12 +1074,12 @@ function renderStats(){
   list.sort(function(a,b){return (b.dt||0)-(a.dt||0)}).forEach(function(t){var S=stat(t);h+='<tr><td class="ic">'+iconOf(t)+'</td><td><b>'+nameOf(t)+'</b> <span class="tag">'+(nodes(t).map(function(n){return n.name}).join(' → ')||'ikke opgraderet')+' · sigter '+AIMS[t.aim].toLowerCase()+'</span><br>'+powers(S).map(function(p){return '<span class="chip ch-i">'+p+'</span>'}).join('')+'</td><td>'+Math.round(dps(S))+'</td><td>'+Math.round(rangeOf(G,t))+'</td><td>'+Math.round(t.dn||0)+'</td><td><div class="barw"><div class="bar" style="width:'+Math.round(100*(t.dt||0)/mx)+'%"></div></div>'+Math.round(t.dt||0)+'</td><td>'+(t.kt||0)+'</td></tr>'});h+='</table>'}
   if(G.hist.length){h+='<h3>Nætter indtil nu</h3><table><tr><th>Nat</th><th>Mistede liv</th><th>Bedste tårntype</th><th>Hvem slap ind</th></tr>';G.hist.forEach(function(x,i){var tk=topOf(x.dmg||{}),lc={};x.leak.forEach(function(k){lc[k]=(lc[k]||0)+1});h+='<tr><td>'+(i+1)+'</td><td>'+x.lost+'</td><td>'+(tk?TOWERS[tk[0]].icon+' '+TOWERS[tk[0]].name+' ('+Math.round(tk[1])+' skade)':'-')+'</td><td>'+(Object.keys(lc).map(function(k){return MONSTERS[k].icon+'×'+lc[k]}).join(' ')||'ingen 🎉')+'</td></tr>'});h+='</table>'}}
  if(stab=='bog'){h+='<p>Hvert tårn vælger en retning (🔸/🔹), så et udstyr og til sidst en forvandling.</p><div class="cards">';Object.keys(TOWERS).forEach(function(k){var T=TOWERS[k],S=stat({k:k}),P=PATHS[k];
-  h+='<div class="card" style="--c:'+T.color+'"><b>'+T.icon+' '+T.name+'</b> · '+T.cost+' guld<br><span class="tag">'+T.role+'</span><br>⚔️ '+Math.round(dps(S))+' skade/sek · 🎯 '+S.range+(powers(S).length?'<br>'+powers(S).join(' · '):'');
+  h+='<div class="card" style="--c:'+T.color+'"><b>'+T.icon+' '+T.name+'</b> · '+T.cost+' guld'+(taarnAaben(G,k)?'':' · '+laasTxt(aabnesNat(k)))+'<br><span class="tag">'+T.role+'</span><br>⚔️ '+Math.round(dps(S))+' skade/sek · 🎯 '+S.range+(powers(S).length?'<br>'+powers(S).join(' · '):'');
   ['a','b'].forEach(function(d){var A=P[d];h+='<br><br>'+(d=='a'?'🔸':'🔹')+' <b>'+A.name+'</b>: '+A.x.name+' ('+A.x.info+') eller '+A.y.name+' ('+A.y.info+')<br>→ '+A.fx.icon+' '+A.fx.name+' ('+A.fx.info+') eller '+A.fy.icon+' '+A.fy.name+' ('+A.fy.info+')'});h+='</div>'});h+='</div>'}
  if(stab=='aeg')h+=aegListe();
  $('sbody').innerHTML=h}
 function openStats(v){statsOpen=v==null?!statsOpen:v;if(statsOpen)closePanel();$('stats').hidden=!statsOpen;if(statsOpen){drag=null;renderStats()}$('tak').className=statsOpen?'on':''}
-function startGame(m,map,level){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)()}catch(e){}G=newGame(m,map,level);setupEggs();bub=[];pops=[];kills=[];ann=null;beat=0;sel=hover=-1;drag=null;party=[];eggFx=[];playing=true;$('over').hidden=true;if(level)shout('🧪 TESTNIVEAU '+level+'!','#7affd4');else tell(TALES[G.map].intro)}
+function startGame(m,map,level){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)()}catch(e){}G=newGame(m,map,level);setupEggs();bub=[];pops=[];kills=[];ann=null;beat=0;sel=hover=-1;drag=null;party=[];eggFx=[];playing=true;$('over').hidden=true;if(level)shout('🧪 TESTNIVEAU '+level+'!','#7affd4');else tell(TALES[G.map].intro.concat(nyeSider(G)))}
 // ---------- Testdata: gemmes som fil, så Claude kan læse den
 function exportData(G){var R=function(o){var x={};for(var k in o)x[k]=Math.round(o[k]);return x},cnt=function(a){var o={};(a||[]).forEach(function(k){o[MONSTERS[k].name]=(o[MONSTERS[k].name]||0)+1});return o},tn=function(o){var x={};for(var k in o)x[TOWERS[k]?TOWERS[k].name:k]=Math.round(o[k]);return x};
  return {spil:'Defend Munkemaen',version:11,dato:new Date().toISOString(),bane:{nr:G.map+1,navn:MAP.name},svaerhed:MODES[G.mode].name,testniveau:G.level||0,resultat:G.phase=='won'?'vundet':'tabt',stjerner:stars(G),liv_tilbage:G.lives,liv_start:MODES[G.mode].lives,guld_tilbage:G.gold,naaede_nat:Math.min(G.night+1,NIGHTS.length),antal_naetter:NIGHTS.length,spilletid_minutter:+((Date.now()-G.t0)/60000).toFixed(1),valg_i_historien:G.story,venlighed:G.kind,
